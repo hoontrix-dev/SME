@@ -72,6 +72,7 @@ h2{font-size:15px;font-weight:700}
 .tab{padding:8px 12px;color:var(--sub);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
 .tab:hover{color:var(--text)}.tab.on{color:var(--primary);border-color:var(--primary);font-weight:600}
 .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mention-button{background:#174fbb;color:white;border:1px solid #123e92;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer}.mention-button:hover,.mention-button:focus{background:#103d98;outline:2px solid #8cb5ff;outline-offset:2px}
 .tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:11px;font-size:13px;color:var(--sub)}
 .tag u{text-decoration:none;cursor:pointer}
 .chk{width:16px;height:16px;border:1.5px solid var(--line);border-radius:4px;flex:none;display:inline-grid;place-items:center;color:#fff;font-size:13px;line-height:1;cursor:pointer;background:var(--surface)}
@@ -796,10 +797,10 @@ function composeModal(m) {
   }
   if (tab === 'poll') {
     h += fld('선택지 (한 줄에 하나, 2~10개)', '<textarea name="opts" rows="4">' + esc(mv('opts', '')) + '</textarea>', 'opts')
-      + '<div class="row wrap g12" style="margin-bottom:12px"><label class="row g4"><input type="checkbox" name="multi"' + (mv('multi', false) ? ' checked' : '') + '> 중복 선택</label><label class="row g4"><input type="checkbox" name="anon"' + (mv('anon', false) ? ' checked' : '') + '> 익명 투표</label><span class="row g4">마감 <input type="datetime-local" name="end" value="' + esc(mv('end', '')) + '"></span></div><div class="err" id="e-end"></div>';
+      + '<div class="row wrap g12" style="margin-bottom:12px"><label class="row g4"><input type="checkbox" name="multi"' + (mv('multi', false) ? ' checked' : '') + '> 중복 선택</label><label class="row g4"><input type="checkbox" name="anon"' + (mv('anon', false) ? ' checked' : '') + '> 익명 투표</label><span class="row g4">마감 <input type="date" name="endDate" value="' + esc(mv('endDate', '')) + '"><select name="endPeriod" aria-label="마감 시간"><option value="12:00"' + (mv('endPeriod', '12:00') === '12:00' ? ' selected' : '') + '>오전 (정오 12시)</option><option value="18:00"' + (mv('endPeriod', '12:00') === '18:00' ? ' selected' : '') + '>오후 (18시)</option></select></span></div><div class="err" id="e-end"></div>';
   }
   h += fld(tab === 'post' ? '본문 (필수, 최대 2만 자)' : tab === 'task' ? '설명 (최대 1만 자)' : '내용 (선택)', '<textarea name="body" id="c-body" rows="5" data-enter="submitCompose">' + esc(mv('body', '')) + '</textarea>', 'body', 'Ctrl+Enter로 등록해요. @이름으로 멘션하고, @전체는 프로젝트 관리자만 쓸 수 있어요.');
-  h += '<div class="row wrap g4" style="margin:-6px 0 12px"><span class="hint">멘션:</span>' + members.filter(id => id !== me).map(id => '<a class="tag" data-act="mention" data-n="' + esc(unameOf(id)) + '">@' + esc(unameOf(id)) + '</a>').join('') + '</div>';
+  h += '<div class="row wrap g4" style="margin:-6px 0 12px"><span class="hint">멘션:</span>' + members.filter(id => id !== me).map(id => '<button type="button" class="mention-button" data-act="mention" data-n="' + esc(unameOf(id)) + '">@' + esc(unameOf(id)) + '</button>').join('') + '</div>';
   const files = m.files || [];
   if (tab === 'post' || tab === 'task') h += '<div class="fld"><label>첨부 (글 1개당 최대 10개)</label><input type="file" data-chg="cfile" multiple><div class="col1" style="gap:4px;margin-top:4px">' + files.map((f, i) => '<div class="row"><span class="bd line">' + esc(f.name.split('.').pop()) + '</span><span class="ell">' + esc(f.name) + '</span><span class="sub">' + fmtSize(f.size) + '</span><a class="sub" data-act="cfileDel" data-i="' + i + '">삭제</a></div>').join('') + '</div><div class="err" id="e-files"></div></div>';
   const lab = { post: '글 등록', task: '업무 등록', event: '일정 등록', poll: '투표 등록' }[tab];
@@ -824,31 +825,38 @@ A.submitCompose = () => {
   if (tab === 'post' && !body) e.body = '본문을 입력해 주세요.';
   if (body.length > (tab === 'post' ? 20000 : 10000)) e.body = '본문이 너무 길어요.';
   if (/@전체/.test(body) && !isPA(p)) e.body = '@전체는 프로젝트 관리자만 쓸 수 있어요.';
-  if (tab === 'task' && !validDates(v.start, v.due)) e.due = '시작일은 마감일보다 늦을 수 없어요.';
+  if (tab === 'task') {
+    if (!v.assignees || v.assignees.length !== 1) e.assignees = '업무를 요청할 담당자 한 명을 선택해 주세요.';
+    if (!v.due) e.due = '마감일을 선택해 주세요.';
+    else if (!validDates(v.start, v.due)) e.due = '시작일은 마감일보다 늦을 수 없어요.';
+  }
   if (tab === 'event') {
     if (!v.sdate) e.sdate = '날짜를 선택해 주세요.'; else if (v.etime < v.stime) e.etime = '종료가 시작보다 앞설 수 없어요.';
     if ((v.place || '').length > 100) e.place = '장소는 100자까지예요.';
   }
   let opts = [];
   if (tab === 'poll') {
+    v.end = v.endDate ? v.endDate + 'T' + (v.endPeriod || '12:00') : '';
     opts = (v.opts || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (opts.length < 2 || opts.length > 10) e.opts = '선택지는 2~10개로 입력해 주세요.';
-    if (v.end && v.end < nowLocal()) e.end = '마감 일시가 이미 지났어요.';
+    if (v.end && v.end <= nowLocal()) e.end = '마감 일시가 이미 지났어요.';
   }
   if (Object.keys(e).length) { setErrs(e); return; }
   const post = { id: nid(), pid: p.id, uid: me, type: tab, title, body, ts: Date.now(), pinned: false, pinTs: 0, reactions: {}, comments: [], reads: [me], files: (tab === 'post' || tab === 'task') ? (m.files || []) : [] };
   let link = '/p/' + p.id + '/feed';
   if (tab === 'task') {
     const t = makeTask(p, { title, assignees: (v.assignees || []).map(Number), pri: v.pri, start: v.start, due: v.due, desc: body, files: m.files || [] });
+    t.requestFlow = { requester: me, state: 'working', submittedBy: null, submittedAt: null };
     post.taskId = t.id; post.body = ''; post.title = '';
   } else if (tab === 'event') {
     const att = (v.attendees || []).map(Number); if (att.indexOf(me) < 0) att.unshift(me);
+    mentionTargets(title + ' ' + body, p).forEach(id => { if (!att.includes(id)) att.push(id); });
     const x = { id: nid(), title, calId: p.id, uid: me, start: v.sdate + 'T' + v.stime, end: v.sdate + 'T' + v.etime, allDay: false, repeat: 'none', days: [], until: '', attendees: att, resp: {}, place: (v.place || '').trim(), memo: body, alarm: 10, vis: 'public' };
     att.forEach(a => { x.resp[a] = a === me ? 'accept' : 'wait'; notify(a, 'event', unameOf(me) + '님이 일정에 초대했습니다: ' + title, '/cal?event=' + x.id + '&d=' + v.sdate); });
     db.events.push(x); post.eventId = x.id; post.body = ''; post.title = '';
   } else if (tab === 'poll') post.poll = { opts: opts.map(t => ({ t, v: [] })), multi: !!v.multi, end: v.end || '', anon: !!v.anon };
   db.posts.push(post); touch(p.id);
-  mentionTargets(title + ' ' + body, p).forEach(id => notify(id, 'mention', unameOf(me) + '님이 회원님을 멘션했습니다: ' + p.name, link));
+  mentionTargets(title + ' ' + body, p).forEach(id => recordPostMention(post, id, title + ' ' + body));
   save(); ui.modal = null; render(); toast('등록했어요');
 };
 
@@ -998,12 +1006,14 @@ function homeView() {
   const taskTable = open.length ? '<table><thead><tr><th>프로젝트</th><th>업무명</th><th>상태</th><th style="text-align:right">마감일</th></tr></thead><tbody>' + open.map(trow).join('') + '</tbody></table>' : empty('배정된 업무가 없습니다', '<a class="btn pri" data-act="go" data-to="/projects">프로젝트 둘러보기</a>');
   const evs = calItems(td, td).filter(i => i.kind === 'event').sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const evHtml = evs.length ? evs.map(i => '<div class="item" data-act="go" data-to="/cal?event=' + i.ref + '&d=' + td + '"><span style="width:62px;font-weight:600">' + (i.allDay ? '종일' : hm(i.time)) + '</span><div class="grow"><div class="ell">' + esc(i.title) + '</div><div class="sub ell">' + esc(i.sub) + '</div></div></div>').join('') : empty('오늘 일정이 없습니다', '<a class="btn" data-act="newEvent" data-d="' + td + '">+ 일정 등록</a>');
-  const ments = db.notifs.filter(n => n.uid === me && (n.type === 'mention' || n.type === 'comment')).sort((a, b) => b.ts - a.ts).slice(0, 5);
-  const mHtml = ments.length ? ments.map(n => '<div class="item" data-act="notifGo" data-id="' + n.id + '"><div class="grow"><div>' + esc(n.text) + '</div><div class="sub">' + rel(n.ts) + '</div></div></div>').join('') : empty('최근 멘션이 없습니다');
+  const ments = (db.mentionItems || []).filter(n => n.uid === me && mentionPending(n)).sort((a, b) => b.ts - a.ts);
+  const mHtml = ments.length ? ments.map(n => '<div class="item" data-act="mentionOpen" data-id="' + n.id + '"><div class="grow"><div>' + esc(n.text) + '</div><div class="sub">' + rel(n.ts) + ' · ' + esc((P(n.pid) || {}).name || '') + '</div></div></div>').join('') : empty('처리할 멘션이 없습니다');
+  const reviews = db.tasks.filter(t => t.requestFlow && t.requestFlow.requester === me && t.requestFlow.state === 'review' && P(t.pid) && canSee(P(t.pid)));
+  const reviewHtml = reviews.length ? reviews.map(t => '<div class="item" data-act="go" data-to="' + taskLink(t) + '"><div class="grow"><b>' + esc(t.title) + '</b><div class="sub">' + esc(P(t.pid).name) + ' · ' + esc(unameOf(t.requestFlow.submittedBy)) + '님 완료 요청</div></div><span class="bd prog">승인 대기</span></div>').join('') : empty('승인할 업무가 없습니다');
   return '<div class="row between"><div><h1>' + esc(u.name) + '님의 업무</h1><div class="sub">' + fmtFull(td) + '</div></div><a class="btn pri" data-act="newTask">+ 업무 추가</a></div>'
     + '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">' + cards + '</div>'
     + '<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:start"><section class="card" style="overflow:hidden"><div class="row between" style="padding:12px 14px"><h2>내 업무 (마감 가까운 순)</h2><a class="sub" data-act="go" data-to="/mytasks?f=all">전체 ' + s.all.filter(t => kindOf(t) !== 'done').length + '건 보기</a></div>' + taskTable + '</section>'
-    + '<div class="col1" style="gap:12px"><section class="card"><div style="padding:12px 14px"><h2>오늘 일정</h2></div>' + evHtml + '</section><section class="card"><div style="padding:12px 14px"><h2>최근 멘션·댓글</h2></div>' + mHtml + '</section></div></div>';
+    + '<div class="col1" style="gap:12px"><section class="card"><div style="padding:12px 14px"><h2>완료 승인 대기</h2></div>' + reviewHtml + '</section><section class="card"><div style="padding:12px 14px"><h2>오늘 일정</h2></div>' + evHtml + '</section><section class="card"><div style="padding:12px 14px"><h2>처리할 멘션</h2></div>' + mHtml + '</section></div></div>';
 }
 function myTasksView() {
   const f = route.q.f || 'all', s = myTaskSets(), labels = { all: '전체', prog: '진행', today: '오늘 마감', late: '지연', done: '이번 주 완료' };
@@ -1077,14 +1087,14 @@ function postCard(x, p) {
   if (x.body) inner += '<div class="body-t" style="margin-top:' + (x.title ? 2 : 8) + 'px">' + mentionHtml(x.body) + '</div>';
   if (x.type === 'task') {
     const t = T(x.taskId);
-    inner += t ? '<div class="sbox row wrap g12" style="margin-top:8px;cursor:pointer" data-act="openTask" data-id="' + t.id + '"><b>' + esc(t.title) + '</b>' + stBd(p, t.status) + '<span>담당 ' + (t.assignees.length ? t.assignees.map(unameOf).join(', ') : '미정') + '</span><span>마감 ' + dueTxt(t) + '</span><div style="width:120px"><div class="bar"><b style="width:' + progOf(t) + '%"></b></div></div><b>' + progOf(t) + '%</b></div>' : '<div class="sbox sub" style="margin-top:8px">삭제된 업무예요.</div>';
+    inner += t ? '<div class="sbox" style="margin-top:8px;cursor:pointer;overflow-wrap:anywhere" data-act="openTask" data-id="' + t.id + '"><div class="row wrap"><b>' + esc(t.title) + '</b>' + stBd(p, t.status) + (t.requestFlow && t.requestFlow.state === 'review' ? '<span class="bd prog">승인 대기</span>' : '') + '</div>' + (t.desc ? '<div class="body-t">' + mentionHtml(t.desc) + '</div>' : '') + '<div class="sub" style="margin-top:6px">◆ 담당 ' + (t.assignees.length ? t.assignees.map(id => esc(unameOf(id))).join(', ') : '미정') + ' · 마감 ' + dueTxt(t) + '</div><div class="row" style="margin-top:8px"><span>진행도</span><div class="bar grow"><b style="width:' + progOf(t) + '%"></b></div><b>' + progOf(t) + '%</b></div></div>' : '<div class="sbox sub" style="margin-top:8px">삭제된 업무예요.</div>';
   }
   if (x.type === 'event') {
     const e = EV(x.eventId);
     inner += e ? '<div class="sbox" style="margin-top:8px;cursor:pointer" data-act="go" data-to="/p/' + p.id + '/feed?event=' + e.id + '&d=' + e.start.slice(0, 10) + '"><b>' + esc(e.title) + '</b><div class="sub">' + fmtFull(e.start.slice(0, 10)) + (e.allDay ? ' · 종일' : ' · ' + hm(e.start.slice(11, 16)) + ' – ' + hm(e.end.slice(11, 16))) + (e.place ? ' · ' + esc(e.place) : '') + (e.repeat !== 'none' ? ' · 반복' : '') + '</div></div>' : '<div class="sbox sub" style="margin-top:8px">삭제된 일정이에요.</div>';
   }
   if (x.type === 'poll') {
-    const po = x.poll, closed = po.end && po.end < nowLocal(), total = po.opts.reduce((a, o) => a + o.v.length, 0);
+    const po = x.poll, closed = po.end && po.end <= nowLocal(), total = po.opts.reduce((a, o) => a + o.v.length, 0);
     inner += '<div class="col1" style="margin-top:8px;gap:6px">' + po.opts.map((o, i) => { const mineV = o.v.indexOf(me) >= 0, pc = total ? Math.round(o.v.length / total * 100) : 0; return '<div class="sbox ' + '" style="cursor:' + (ce && !closed ? 'pointer' : 'default') + ';' + (mineV ? 'border-color:var(--primary)' : '') + '" ' + (ce && !closed ? 'data-act="vote" data-id="' + x.id + '" data-i="' + i + '"' : '') + '><div class="row between"><span>' + (mineV ? '✓ ' : '') + esc(o.t) + '</span><span class="sub">' + o.v.length + '표 · ' + pc + '%</span></div><div class="bar2" style="margin-top:4px"><b style="width:' + pc + '%"></b></div>' + (!po.anon && o.v.length ? '<div class="sub">' + o.v.map(unameOf).join(', ') + '</div>' : '') + '</div>'; }).join('') + '<div class="sub">' + (po.multi ? '중복 선택 가능' : '한 개 선택') + (po.anon ? ' · 익명' : '') + (po.end ? ' · 마감 ' + po.end.replace('T', ' ') : '') + (closed ? ' · 종료됨' : '') + '</div></div>';
   }
   if (x.files && x.files.length) inner += '<div class="col1" style="gap:4px;margin-top:8px">' + x.files.map(f => '<div class="row sbox" style="width:max-content;max-width:100%"><span class="bd line">' + esc(f.name.split('.').pop()) + '</span><span class="ell">' + esc(f.name) + '</span><span class="sub">' + fmtSize(f.size) + '</span></div>').join('') + '</div>';
@@ -1098,6 +1108,32 @@ function postCard(x, p) {
     + (can && !p.archived && x.type !== 'task' && x.type !== 'event' ? '<a class="sub" data-act="postEdit" data-id="' + x.id + '">수정</a>' : '') + (isPA(p) && !p.archived ? '<a class="sub" data-act="pin" data-id="' + x.id + '">' + (x.pinned ? '고정 해제' : '고정') + '</a>' : '') + '<a class="sub" data-act="postLink" data-id="' + x.id + '">링크 복사</a>' + (can && !p.archived ? '<a class="late-t" data-act="postDel" data-id="' + x.id + '">삭제</a>' : '') + '</div>' + cm + '</article>';
 }
 const POST = id => db.posts.find(x => x.id == id);
+function recordPostMention(post, uid, text) {
+  if (uid === me || !U(uid) || !U(uid).active) return;
+  const link = '/p/' + post.pid + '/feed';
+  const notice = unameOf(me) + '님이 회원님을 멘션했습니다: ' + text.trim().slice(0, 100);
+  notify(uid, 'mention', notice, link);
+  (db.mentionItems || (db.mentionItems = [])).push({ id: nid(), uid, pid: post.pid, postId: post.id, text: notice, ts: Date.now() });
+  let room = db.rooms.find(r => r.type === 'dm' && r.members.length === 2 && r.members.includes(me) && r.members.includes(uid));
+  if (!room) { room = { id: nid(), type: 'dm', name: '', members: [me, uid], pid: null, notice: '' }; db.rooms.push(room); }
+  db.msgs.push({ id: nid(), rid: room.id, uid: me, text: '[멘션 알림] ' + notice, mentionPostId: post.id, ts: Date.now(), replyTo: null, reactions: {}, readBy: [me], edited: false, deleted: false });
+}
+function mentionPending(n) {
+  const x = POST(n.postId); if (!x || !P(x.pid) || !canSee(P(x.pid))) return false;
+  if (x.comments.some(c => c.uid === n.uid && c.ts >= n.ts)) return false;
+  if (x.type === 'task') { const t = T(x.taskId); return !!t && progOf(t) < 100; }
+  if (x.type === 'poll') return !!x.poll && !x.poll.opts.some(o => o.v.includes(n.uid));
+  if (x.type === 'event') { const e = EV(x.eventId); return !!e && (!e.resp || !e.resp[n.uid] || e.resp[n.uid] === 'wait'); }
+  return true;
+}
+function openMentionPost(x) {
+  if (!x) return;
+  ui.feedFilter = 'all'; ui.cm[x.id] = true;
+  go('/p/' + x.pid + '/feed?post=' + x.id);
+  setTimeout(() => { const target = document.getElementById('post-' + x.id); if (target) target.scrollIntoView({ block: 'center' }); }, 250);
+}
+A.mentionOpen = el => { const n = (db.mentionItems || []).find(i => i.id == el.dataset.id); openMentionPost(n && POST(n.postId)); };
+A.openMentionMessage = el => openMentionPost(POST(el.dataset.id));
 A.react = el => { const x = POST(el.dataset.id); if (!canEdit(P(x.pid))) return; const l = x.reactions[el.dataset.e] || (x.reactions[el.dataset.e] = []); const i = l.indexOf(me); if (i >= 0) l.splice(i, 1); else l.push(me); if (!l.length) delete x.reactions[el.dataset.e]; save(); render(); };
 A.cmtoggle = el => { ui.cm[el.dataset.id] = !ui.cm[el.dataset.id]; render(); };
 A.cmadd = el => {
@@ -1108,7 +1144,7 @@ A.cmadd = el => {
   if (/@전체/.test(text) && !isPA(p)) return setE('@전체는 프로젝트 관리자만 쓸 수 있어요.');
   x.comments.push({ id: nid(), uid: me, text, ts: Date.now() }); touch(p.id);
   const ments = mentionTargets(text, p), link = '/p/' + p.id + '/feed';
-  ments.forEach(id => notify(id, 'mention', unameOf(me) + '님이 회원님을 멘션했습니다: ' + text.slice(0, 30), link));
+  ments.forEach(id => recordPostMention(x, id, text));
   if (ments.indexOf(x.uid) < 0) notify(x.uid, 'comment', unameOf(me) + '님이 댓글을 남겼습니다: ' + text.slice(0, 30), link);
   ui.cm[x.id] = true; save(); render();
 };
@@ -1125,7 +1161,7 @@ A.submitPostEdit = () => {
   x.title = title; x.body = body; x.edited = true; save(); ui.modal = null; render(); toast('수정했어요');
 };
 A.vote = el => {
-  const x = POST(el.dataset.id), po = x.poll, i = +el.dataset.i; if (po.end && po.end < nowLocal()) return;
+  const x = POST(el.dataset.id), po = x.poll, i = +el.dataset.i; if (po.end && po.end <= nowLocal()) return;
   const o = po.opts[i], had = o.v.indexOf(me) >= 0;
   if (!po.multi) po.opts.forEach(y => { const k = y.v.indexOf(me); if (k >= 0) y.v.splice(k, 1); });
   if (po.multi && had) o.v.splice(o.v.indexOf(me), 1); else if (!had) o.v.push(me);
@@ -1177,8 +1213,8 @@ A.selTask = el => { ui.sel[el.dataset.id] = !ui.sel[el.dataset.id]; render(); };
 A.selAll = () => { const p = P(+route.path[1]); const ids = db.tasks.filter(t => t.pid === p.id && (!hasFilter(p) || filteredTasks(p).indexOf(t) >= 0)).map(t => t.id); const all = ids.every(i => ui.sel[i]); ids.forEach(i => { ui.sel[i] = !all; }); render(); };
 A.selClear = () => { ui.sel = {}; render(); };
 const selTasks = () => Object.keys(ui.sel).filter(k => ui.sel[k]).map(k => T(k)).filter(t => t && canEdit(P(t.pid)));
-A.bulkStatus = el => { if (!el.value) return; const l = selTasks(); l.forEach(t => setStatus(t, el.value)); save(); render(); toast(l.length + '개 업무의 상태를 바꿨어요'); };
-A.bulkAssign = el => { if (!el.value) return; const l = selTasks(), id = +el.value; l.forEach(t => { if (t.assignees.indexOf(id) < 0) { t.assignees.push(id); thist(t, unameOf(id) + '님을 담당자로 지정했습니다'); notify(id, 'task', unameOf(me) + '님이 업무를 배정했습니다: ' + t.title, taskLink(t)); } }); save(); render(); toast(l.length + '개 업무에 담당자를 지정했어요'); };
+A.bulkStatus = el => { if (!el.value) return; const l = selTasks(); let changed = 0; l.forEach(t => { const old = t.status; setStatus(t, el.value); if (t.status !== old) changed++; }); save(); render(); toast(changed + '개 업무의 상태를 바꿨어요' + (changed < l.length ? ' (일부는 승인 절차에 따라 변경되지 않았어요)' : '')); };
+A.bulkAssign = el => { if (!el.value) return; const selected = selTasks(), l = selected.filter(t => !t.requestFlow), id = +el.value; l.forEach(t => { if (t.assignees.indexOf(id) < 0) { t.assignees.push(id); thist(t, unameOf(id) + '님을 담당자로 지정했습니다'); notify(id, 'task', unameOf(me) + '님이 업무를 배정했습니다: ' + t.title, taskLink(t)); } }); save(); render(); toast(l.length + '개 업무에 담당자를 지정했어요' + (selected.length !== l.length ? ' (요청 업무 제외)' : '')); };
 A.bulkDue = el => { if (!el.value) return; const l = selTasks().filter(t => !t.start || t.start <= el.value); const skipped = selTasks().length - l.length; l.forEach(t => { thist(t, '마감일을 ' + el.value + '(으)로 바꿨습니다'); t.due = el.value; }); save(); render(); toast(l.length + '개 업무의 마감일을 바꿨어요' + (skipped ? ' (시작일이 더 늦은 ' + skipped + '개는 건너뜀)' : '')); };
 A.bulkDel = () => { const l = selTasks(); confirmBox('업무 삭제', l.length + '개 업무와 하위 업무를 삭제할까요?', '삭제', () => { deleteTasks(l); ui.sel = {}; }, true); };
 function deleteTasks(list) {
@@ -1190,9 +1226,53 @@ function deleteTasks(list) {
 A.rowStatus = el => { const t = T(el.dataset.id); if (!canEdit(P(t.pid))) return; setStatus(t, el.value); save(); render(); };
 function setStatus(t, sid) {
   const p = P(t.pid), o = stOf(p, t.status), n = stOf(p, sid); if (t.status === sid) return;
+  if (t.requestFlow && n.kind === 'done' && t.requestFlow.state !== 'approved') {
+    toast('요청 업무는 담당자가 완료를 요청하고 등록자가 최종 승인해야 해요.'); return;
+  }
+  if (t.requestFlow && t.requestFlow.state === 'review') {
+    toast('승인 대기 중인 업무는 등록자가 먼저 승인하거나 반려해야 해요.'); return;
+  }
+  if (t.requestFlow && t.requestFlow.state === 'approved' && n.kind !== 'done') {
+    if (me !== t.requestFlow.requester) { toast('등록자만 완료된 요청 업무를 다시 열 수 있어요.'); return; }
+    t.requestFlow.state = 'working'; t.requestFlow.submittedBy = null; t.requestFlow.submittedAt = null; t.requestFlow.approvedAt = null;
+  }
   t.status = sid; t.doneAt = n.kind === 'done' ? Date.now() : null; thist(t, '상태를 ' + o.name + '에서 ' + n.name + '(으)로 바꿨습니다'); touch(t.pid);
   if (t.uid !== me) notify(t.uid, 'task', unameOf(me) + '님이 상태를 ' + n.name + '(으)로 바꿨습니다: ' + t.title, taskLink(t));
 }
+function sendTaskMessage(uid, text, t) {
+  if (uid === me || !U(uid) || !U(uid).active) return;
+  let room = db.rooms.find(r => r.type === 'dm' && r.members.length === 2 && r.members.includes(me) && r.members.includes(uid));
+  if (!room) { room = { id: nid(), type: 'dm', name: '', members: [me, uid], pid: null, notice: '' }; db.rooms.push(room); }
+  db.msgs.push({ id: nid(), rid: room.id, uid: me, text, taskRef: t.id, ts: Date.now(), replyTo: null, reactions: {}, readBy: [me], edited: false, deleted: false });
+}
+A.requestTaskCompletion = el => {
+  const t = T(el.dataset.id), f = t && t.requestFlow;
+  if (!f || f.state !== 'working' || !t.assignees.includes(me) || !canEdit(P(t.pid)) || P(t.pid).archived) return;
+  f.state = 'review'; f.submittedBy = me; f.submittedAt = Date.now();
+  thist(t, '담당자가 업무 완료를 요청했습니다'); touch(t.pid);
+  sendTaskMessage(f.requester, unameOf(me) + '님이 업무 완료를 요청했습니다: ' + t.title, t);
+  notify(f.requester, 'task', unameOf(me) + '님이 업무 완료 승인을 요청했습니다: ' + t.title, taskLink(t));
+  save(); render(); toast('완료 승인을 요청했어요');
+};
+A.approveTaskCompletion = el => {
+  const t = T(el.dataset.id), f = t && t.requestFlow, p = t && P(t.pid);
+  if (!f || f.state !== 'review' || f.requester !== me || !canEdit(p) || p.archived) return;
+  const done = p.statuses.find(s => s.kind === 'done');
+  if (!done) { toast('프로젝트에 완료 상태가 필요해요'); return; }
+  f.state = 'approved'; f.approvedAt = Date.now();
+  setStatus(t, done.id); thist(t, '등록자가 최종 완료를 승인했습니다');
+  notify(f.submittedBy, 'task', unameOf(me) + '님이 업무 완료를 승인했습니다: ' + t.title, taskLink(t));
+  save(); render(); toast('최종 완료 처리했어요');
+};
+A.rejectTaskCompletion = el => {
+  const t = T(el.dataset.id), f = t && t.requestFlow, p = t && P(t.pid);
+  if (!f || f.state !== 'review' || f.requester !== me || !canEdit(p) || p.archived) return;
+  const assignee = f.submittedBy; f.state = 'working'; f.submittedBy = null; f.submittedAt = null;
+  thist(t, '등록자가 완료 요청을 반려했습니다');
+  sendTaskMessage(assignee, unameOf(me) + '님이 업무 완료 요청을 반려했습니다: ' + t.title, t);
+  notify(assignee, 'task', unameOf(me) + '님이 업무 완료 요청을 반려했습니다: ' + t.title, taskLink(t));
+  save(); render(); toast('완료 요청을 반려했어요');
+};
 A.quickAdd = el => {
   const p = P(+route.path[1]), title = el.value.trim(), err = el.parentNode.querySelector('.err');
   if (title.length < 1 || title.length > 100) { err.textContent = '업무명은 1~100자로 입력해 주세요.'; return; }
@@ -1371,13 +1451,18 @@ function taskPanel(id) {
   const tab = ui.ptab;
   const cms = t.comments.map(c => '<div class="row" style="align-items:flex-start;gap:8px;margin-top:10px">' + av(c.uid, 's') + '<div class="grow"><b>' + esc(unameOf(c.uid)) + '</b> <span class="sub">' + rel(c.ts) + '</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">' + mentionHtml(c.text) + '</div></div></div>').join('');
   const hist = t.history.slice().reverse().map(h => '<div style="margin-top:8px"><b>' + esc(unameOf(h.uid)) + '</b>님이 ' + esc(h.text) + ' <span class="sub">· ' + absT(h.ts).slice(5) + '</span></div>').join('');
+  const f = t.requestFlow;
+  const requestBox = !f ? '' : '<div class="sbox" style="margin:8px 0"><b>업무 요청 · ' + (f.state === 'review' ? '등록자 승인 대기' : f.state === 'approved' ? '최종 완료' : '진행 중') + '</b><div class="sub">요청자 ' + esc(unameOf(f.requester)) + '</div><div class="row wrap" style="margin-top:8px">'
+    + (ce && f.state === 'working' && t.assignees.includes(me) ? '<button class="btn pri" data-act="requestTaskCompletion" data-id="' + t.id + '">완료 요청</button>' : '')
+    + (ce && f.state === 'review' && f.requester === me ? '<button class="btn pri" data-act="approveTaskCompletion" data-id="' + t.id + '">최종 완료 승인</button><button class="btn" data-act="rejectTaskCompletion" data-id="' + t.id + '">반려</button>' : '')
+    + '</div></div>';
   return '<div class="row between" style="padding:12px 16px;border-bottom:1px solid var(--line)"><span class="sub ell">' + esc(p.name) + ' / 업무 #' + t.id + '</span><span class="row"><a class="btn sm ghost" data-act="tlink" data-id="' + t.id + '">링크 복사</a>' + (ce ? '<a class="btn sm ghost late-t" data-act="tdel" data-id="' + t.id + '">삭제</a>' : '') + '<a class="btn sm ghost" data-act="pclose">닫기 Esc</a></span></div>'
     + '<div style="padding:14px 16px;display:flex;flex-direction:column;gap:6px">'
     + (t.parent ? '<a class="sub" data-act="openTask" data-id="' + t.parent + '">↑ 상위 업무: ' + esc((T(t.parent) || {}).title) + '</a>' : '')
     + '<div><input type="text" class="fi" style="font-size:18px;font-weight:700;height:38px" value="' + esc(t.title) + '" data-chg="tset" data-f="title" data-id="' + t.id + '"' + d + '></div>'
     + '<div class="row wrap"><select data-chg="tset" data-f="status" data-id="' + t.id + '"' + d + '>' + p.statuses.map(s => opt(s.id, s.name, t.status)).join('') + '</select>' + (isLate(t) ? '<span class="bd late">지연 ' + diffDays(today(), t.due) + '일</span>' : '') + '</div>'
-    + '<div style="margin-top:6px">'
-    + prow('담당자', '<div class="row wrap g4">' + t.assignees.map(a => '<span class="tag">' + av(a, 's') + esc(unameOf(a)) + (ce ? ' <u data-act="asnDel" data-id="' + t.id + '" data-u="' + a + '">×</u>' : '') + '</span>').join('') + (ce ? '<select data-chg="asnAdd" data-id="' + t.id + '"><option value="">+ 추가</option>' + members.filter(m => t.assignees.indexOf(m) < 0).map(m => opt(m, unameOf(m), '')).join('') + '</select>' : (t.assignees.length ? '' : '<span class="sub">없음</span>')) + '</div>')
+    + requestBox + '<div style="margin-top:6px">'
+    + prow('담당자', '<div class="row wrap g4">' + t.assignees.map(a => '<span class="tag">' + av(a, 's') + esc(unameOf(a)) + (ce && !t.requestFlow ? ' <u data-act="asnDel" data-id="' + t.id + '" data-u="' + a + '">×</u>' : '') + '</span>').join('') + (ce && !t.requestFlow ? '<select data-chg="asnAdd" data-id="' + t.id + '"><option value="">+ 추가</option>' + members.filter(m => t.assignees.indexOf(m) < 0).map(m => opt(m, unameOf(m), '')).join('') + '</select>' : (t.assignees.length ? '' : '<span class="sub">없음</span>')) + '</div>')
     + prow('소속 일정', '<select data-chg="tset" data-f="sid" data-id="' + t.id + '"' + d + '>' + opt('', '(없음)', t.sid || '') + phasesOf(p).map(e => opt(e.id, e.name, t.sid || '')).join('') + '</select>')
     + prow('우선순위', '<select data-chg="tset" data-f="pri" data-id="' + t.id + '"' + d + '>' + ['긴급', '높음', '보통', '낮음'].map(x => opt(x, x, t.pri)).join('') + '</select>')
     + prow('시작일', '<div><input type="date" value="' + esc(t.start) + '" data-chg="tset" data-f="start" data-id="' + t.id + '"' + d + '></div>')
@@ -1411,8 +1496,8 @@ A.tset = el => {
 };
 A.tagAdd = el => { const t = T(el.dataset.id), s = el.value.trim(); if (!s) return; if (s.length > 20) return fieldErr(el, '태그는 20자까지예요.'); if (t.tags.indexOf(s) >= 0) return fieldErr(el, '이미 있는 태그예요.'); if (t.tags.length >= 5) return fieldErr(el, '태그는 최대 5개까지예요.'); t.tags.push(s); thist(t, '태그 "' + s + '"를 추가했습니다'); save(); render(); };
 A.tagDel = el => { const t = T(el.dataset.id); t.tags = t.tags.filter(g => g !== el.dataset.tag); thist(t, '태그 "' + el.dataset.tag + '"를 삭제했습니다'); save(); render(); };
-A.asnAdd = el => { if (!el.value) return; const t = T(el.dataset.id), id = +el.value; if (t.assignees.indexOf(id) < 0) { t.assignees.push(id); thist(t, unameOf(id) + '님을 담당자로 지정했습니다'); notify(id, 'task', unameOf(me) + '님이 업무를 배정했습니다: ' + t.title, taskLink(t)); } save(); render(); };
-A.asnDel = el => { const t = T(el.dataset.id); t.assignees = t.assignees.filter(a => a !== +el.dataset.u); thist(t, unameOf(+el.dataset.u) + '님을 담당자에서 뺐습니다'); save(); render(); };
+A.asnAdd = el => { if (!el.value) return; const t = T(el.dataset.id), id = +el.value; if (t.requestFlow) { toast('요청 업무의 담당자는 변경할 수 없어요'); render(); return; } if (t.assignees.indexOf(id) < 0) { t.assignees.push(id); thist(t, unameOf(id) + '님을 담당자로 지정했습니다'); notify(id, 'task', unameOf(me) + '님이 업무를 배정했습니다: ' + t.title, taskLink(t)); } save(); render(); };
+A.asnDel = el => { const t = T(el.dataset.id); if (t.requestFlow) { toast('요청 업무의 담당자는 변경할 수 없어요'); return; } t.assignees = t.assignees.filter(a => a !== +el.dataset.u); thist(t, unameOf(+el.dataset.u) + '님을 담당자에서 뺐습니다'); save(); render(); };
 A.subAdd = el => {
   const t = T(el.dataset.id), p = P(t.pid), s = el.value.trim();
   if (depthOf(t) >= 2) return fieldErr(el, '하위 업무는 2단계까지만 만들 수 있어요.');
@@ -2059,6 +2144,8 @@ function msgsHtml(r) {
       + (rep ? '<div class="quote ell">' + esc(unameOf(rep.uid)) + ': ' + esc(rep.deleted ? '삭제된 메시지입니다' : (rep.text || '[파일]')).slice(0, 60) + '</div>' : '')
       + '<div class="row" style="align-items:flex-end;gap:8px">' + (m.deleted ? '<div class="sub bubble"><i>삭제된 메시지입니다</i></div>' : '<div class="bubble">' + mentionHtml(m.text || '') + (m.file ? '<div class="sbox row" style="width:max-content"><span class="bd line">' + esc(m.file.name.split('.').pop()) + '</span>' + esc(m.file.name) + ' <span class="sub">' + fmtSize(m.file.size) + '</span></div>' : '') + (m.edited ? ' <span class="sub">(수정됨)</span>' : '') + '</div>') + (un > 0 && !m.deleted ? '<span class="warn-t" title="안 읽은 사람 수" style="font-size:13px">' + un + '</span>' : '') + '</div>'
       + (rx ? '<div class="row wrap g4" style="margin-top:2px">' + rx + '</div>' : '')
+      + (m.mentionPostId && POST(m.mentionPostId) ? '<button class="btn sm" data-act="openMentionMessage" data-id="' + m.mentionPostId + '">멘션 내용 보기</button>' : '')
+      + (m.taskRef && T(m.taskRef) && canSee(P(T(m.taskRef).pid)) ? '<button class="btn sm" data-act="go" data-to="' + taskLink(T(m.taskRef)) + '">업무 확인</button>' : '')
       + (m.deleted ? '' : '<div class="macts"><button data-act="mreply" data-id="' + m.id + '">답장</button><button data-act="mreact" data-id="' + m.id + '" data-e="👍">👍</button><button data-act="mreact" data-id="' + m.id + '" data-e="❤️">❤️</button><button data-act="mcopy" data-id="' + m.id + '">복사</button>' + (can ? '<button data-act="medit" data-id="' + m.id + '">수정</button><button data-act="mdelmsg" data-id="' + m.id + '">삭제</button>' : '') + '</div>') + '</div>';
     prev = m;
   });
@@ -2366,11 +2453,15 @@ A.saveBanner = () => { const t = $('#bn-text').value.trim(); $('#be-text').textC
 
 // ----- 이벤트 연결
 document.addEventListener('click', e => {
+  const dateInput = e.target.closest('input[type="date"]');
+  if (dateInput && !dateInput.disabled && !dateInput.readOnly && typeof dateInput.showPicker === 'function') {
+    try { dateInput.showPicker(); } catch (_) { /* 브라우저 기본 날짜 입력 사용 */ }
+  }
   const el = e.target.closest('[data-act]');
   const before = renderCount; let closed = false;
   if (ui.menu && !e.target.closest('.pop') && !(el && el.dataset.act === 'menu')) { ui.menu = null; closed = true; }
   const sr = $('#sres'); if (sr && !e.target.closest('.search')) sr.style.display = 'none';
-  if (el && A[el.dataset.act]) { e.preventDefault(); A[el.dataset.act](el, e); }
+  if (el && A[el.dataset.act] && (el.dataset.act !== 'mbackdrop' || e.target === el)) { e.preventDefault(); A[el.dataset.act](el, e); }
   if (closed && renderCount === before) render();
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && A[el.dataset.chg]) A[el.dataset.chg](el, e); });
@@ -2398,7 +2489,7 @@ function dropTask(id, sid) {
   const t = T(id); if (!t) return; const p = P(t.pid);
   if (!canEdit(p) || p.archived) { toast('읽기 전용이라 옮길 수 없어요'); return; }
   if (t.status === sid) return;
-  setStatus(t, sid); save(); render(); toast('"' + t.title + '"을(를) ' + stOf(p, sid).name + '(으)로 옮겼어요');
+  setStatus(t, sid); save(); render(); if (t.status === sid) toast('"' + t.title + '"을(를) ' + stOf(p, sid).name + '(으)로 옮겼어요');
 }
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-drag]'); if (c) { ui.dragId = +c.dataset.drag; try { e.dataTransfer.setData('text/plain', c.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } catch (x) { } c.classList.add('dragging'); } });
 document.addEventListener('dragover', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (col && ui.dragId) { e.preventDefault(); $$('.kcol.over').forEach(x => { if (x !== col) x.classList.remove('over'); }); col.classList.add('over'); } });
